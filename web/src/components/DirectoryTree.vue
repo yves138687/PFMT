@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { ElTree } from 'element-plus'
-import { Folder, Refresh, Search } from '@element-plus/icons-vue'
+import { Folder, Refresh, Search, Picture } from '@element-plus/icons-vue'
 
 import { usePathStore } from '@/stores/pathStore'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -94,6 +94,9 @@ onMounted(() => {
       </el-tooltip>
     </div>
 
+    <RouterLink class="album-link" :to="{ name: 'albums' }" @click="emit('navigate')">
+      <el-icon><Picture /></el-icon> 相册
+    </RouterLink>
     <el-scrollbar class="directory-tree__scroll">
       <el-tree
         ref="treeRef"
@@ -126,6 +129,20 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.album-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
+  padding: 10px;
+  color: var(--pfmt-text);
+  text-decoration: none;
+  border-radius: 8px;
+}
+.album-link:hover, .album-link.router-link-active {
+  color: var(--pfmt-primary);
+  background: var(--pfmt-primary-soft);
+}
 .directory-tree {
   display: flex;
   flex-direction: column;

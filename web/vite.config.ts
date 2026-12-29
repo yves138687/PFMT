@@ -35,7 +35,7 @@ function blockLinuxPseudoFileRequests(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
   const publicDevHost = env.VITE_PUBLIC_DEV_HOST?.trim()
   const disableHmr = ['1', 'true', 'yes', 'on'].includes((env.VITE_DISABLE_HMR ?? '').trim().toLowerCase())
   const allowedHosts = (env.VITE_ALLOWED_HOSTS ?? publicDevHost ?? '')

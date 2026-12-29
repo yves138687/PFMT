@@ -1,5 +1,8 @@
 import { http } from './http'
 import type {
+  AlbumStorage,
+  AlbumLibrary,
+  AlbumChange,
   DocumentContent,
   DocumentCreatePayload,
   DocumentConvertPayload,
@@ -45,6 +48,9 @@ export const filesApi = {
   uploadFile(payload: UploadFilePayload) {
     const formData = new FormData()
     formData.append('file', payload.file)
+    if (payload.isHidden) formData.append('is_hidden', 'true')
+    if (payload.documentAttachment) formData.append('document_attachment', 'true')
+    if (payload.attachmentDocumentId) formData.append('attachment_document_id', payload.attachmentDocumentId)
     formData.append('path_id', payload.pathId)
     formData.append('encryption_enabled', String(payload.encryptionEnabled))
     formData.append('conflict_strategy', payload.conflictStrategy ?? 'rename')
@@ -94,10 +100,28 @@ export const filesApi = {
   deleteFile(fileId: string) {
     return http.delete<void>(`/files/${encodeURIComponent(fileId)}`)
   },
-  deleteFiles(fileIds: string[]) {
+  albumStorage() {
+    return http.get<AlbumStorage>('/files/albums/storage')
+  },
+  cleanupImages(ids: string[]) {
+    return http.post<{ count: number; size_bytes: number }>('/files/albums/cleanup', { file_ids: ids, confirm: true })
+  },
+  changeAlbum(payload: AlbumChange) {
+    return http.post<AlbumLibrary>('/files/albums', payload)
+  },
+  albums() {
+    return http.get<AlbumLibrary>('/files/albums')
+  },
+  previewDelete(fileIds: string[]) {
+    return http.post<{ image_count: number; attachment_ids: string[]; size_bytes: number }>(
+      '/files/delete-preview', { file_ids: fileIds }
+    )
+  },
+  deleteFiles(fileIds: string[], attachments: string[] = []) {
     const payload: FileBatchDeletePayload = {
       file_ids: fileIds
     }
+    if (attachments.length) payload.attachment_ids = attachments
     return http.post<void>('/files/delete', payload)
   },
   exportFile(fileId: string) {
@@ -105,12 +129,13 @@ export const filesApi = {
       method: 'GET'
     })
   },
-  exportFiles(fileIds: string[]) {
+  previewExport(fileIds: string[]) {
+    return http.post<{ documents: number; images: number; size_bytes: number }>('/files/export-preview', { file_ids: fileIds })
+  },
+  exportFiles(fileIds: string[], mode: 'original' | 'portable' | 'images' = 'original') {
     return http.blobResponse('/files/export', {
       method: 'POST',
-      body: {
-        file_ids: fileIds
-      }
+      body: mode === 'original' ? { file_ids: fileIds } : { file_ids: fileIds, mode }
     })
   },
   getMarkdownFile(fileId: string) {

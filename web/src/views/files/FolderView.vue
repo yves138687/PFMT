@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { h, computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -34,6 +34,7 @@ import FileUploadDialog from '@/components/FileUploadDialog.vue'
 import { usePathStore } from '@/stores/pathStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import type { DocumentFormat, FileDetail, FileInfo, FilePathNode } from '@/types/files'
+import { exportOptions } from '@/utils/exportOptions'
 import { saveBlobResponse } from '@/utils/download'
 import { formatDateTime, formatFileSize } from '@/utils/format'
 
@@ -945,9 +946,12 @@ async function exportSelectedFiles() {
 
   exportFilesLoading.value = true
   try {
-    const response = await filesApi.exportFiles(selectedFiles.value.map((file) => file.file_id))
+    const targets = [...selectedFiles.value]
+    const mode = await exportOptions(targets)
+    if (!mode) return
+    const response = await filesApi.exportFiles(targets.map(file => file.file_id), mode)
     const fallbackName =
-      selectedFiles.value.length === 1 ? selectedFiles.value[0].original_name : 'pfmt-export.zip'
+      targets.length === 1 && mode === 'original' ? targets[0].original_name : 'pfmt-export.zip'
     saveBlobResponse(response, fallbackName)
     ElMessage.success(selectedFiles.value.length === 1 ? '文件已开始导出' : '压缩包已开始导出')
   } finally {
@@ -956,8 +960,13 @@ async function exportSelectedFiles() {
 }
 
 async function exportSingleFile(file: FileInfo) {
-  const response = await filesApi.exportFile(file.file_id)
-  saveBlobResponse(response, file.original_name)
+  const target = file
+  const mode = await exportOptions([target])
+  if (!mode) return
+  const response = mode === 'original'
+    ? await filesApi.exportFile(target.file_id)
+    : await filesApi.exportFiles([target.file_id], mode)
+  saveBlobResponse(response, mode === 'original' ? target.original_name : target.original_name + '.zip')
   ElMessage.success('文件已开始导出')
 }
 
@@ -978,20 +987,12 @@ async function deleteSelectedFiles() {
       ? `确认删除 ${filesToDelete.length} 个文件？包括 ${previewNames} 等。`
       : `确认删除所选 ${filesToDelete.length} 个文件？${previewNames}`
 
-  try {
-    await ElMessageBox.confirm(message, '批量删除文件', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      confirmButtonClass: 'el-button--danger'
-    })
-  } catch {
-    return
-  }
+  const attachments = await confirmDeletion(filesToDelete, message, '批量删除文件')
+  if (!attachments) return
 
   deleteFilesLoading.value = true
   try {
-    await filesApi.deleteFiles([...fileIds])
+    await filesApi.deleteFiles([...fileIds], attachments)
     if (propertiesFile.value && fileIds.has(propertiesFile.value.file_id)) {
       propertiesVisible.value = false
       propertiesFile.value = null
@@ -1070,19 +1071,38 @@ async function moveSelectedFiles() {
   }
 }
 
-async function deleteFile(file: FileInfo) {
-  try {
-    await ElMessageBox.confirm(`确认删除文件“${file.original_name}”？`, '删除文件', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      confirmButtonClass: 'el-button--danger'
-    })
-  } catch {
-    return
+async function confirmDeletion(targets: FileInfo[], message: string, title: string) {
+  const plan = targets.some(file => file.file_type === 'text')
+    ? await filesApi.previewDelete(targets.map(file => file.file_id)) : null
+  const ids = plan?.attachment_ids ?? []
+  let cleanup = true
+  const content = [h('p', message)]
+  if (plan?.image_count) {
+    content.push(h('p', '关联配图 ' + plan.image_count + ' 张，保留已收藏、加入自定义相册、共享、独立上传及来源不明的图片。'))
+    if (ids.length) {
+      content.push(h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:12px' }, [
+        h('input', { type: 'checkbox', checked: true, onChange: (event: Event) => {
+          cleanup = (event.target as HTMLInputElement).checked
+        } }),
+        '同时删除 ' + ids.length + ' 张独占配图（' + formatFileSize(plan.size_bytes) + '）'
+      ]))
+    }
   }
+  try {
+    await ElMessageBox.confirm(h('div', content), title, {
+      type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
+    })
+    return cleanup ? ids : []
+  } catch {
+    return null
+  }
+}
 
-  await filesApi.deleteFile(file.file_id)
+async function deleteFile(file: FileInfo) {
+  const attachments = await confirmDeletion([file], '确认删除文件“' + file.original_name + '”？', '删除文件')
+  if (!attachments) return
+  if (attachments.length) await filesApi.deleteFiles([file.file_id], attachments)
+  else await filesApi.deleteFile(file.file_id)
   if (propertiesFile.value?.file_id === file.file_id) {
     propertiesVisible.value = false
     propertiesFile.value = null

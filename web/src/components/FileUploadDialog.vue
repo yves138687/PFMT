@@ -14,6 +14,7 @@ interface SelectedUploadFile {
   relativePath?: string
   status: 'pending' | 'uploading' | 'success' | 'failed'
   result?: FileInfo
+  error?: string
 }
 
 const props = defineProps<{
@@ -32,6 +33,11 @@ const fileInputRef = ref<HTMLInputElement>()
 const directoryInputRef = ref<HTMLInputElement>()
 const selectedFiles = ref<SelectedUploadFile[]>([])
 const uploading = ref(false)
+const importZip = ref(false)
+const hasZip = computed(() => selectedFiles.value.some(item => isZip(item.file)))
+function isZip(file: File) {
+  return /\.zip$/i.test(file.name)
+}
 const dragActive = ref(false)
 const conflictStrategy = ref<'rename' | 'overwrite'>('rename')
 const uploadEncryptionEnabled = ref(settingsStore.encryptionEnabled)
@@ -88,6 +94,7 @@ function uploadStatusType(status: SelectedUploadFile['status']) {
 }
 
 function addFiles(files: FileList | File[]) {
+  if (uploading.value) return
   Array.from(files).forEach((file) => {
     const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath
     selectedFiles.value.push({
@@ -132,6 +139,7 @@ function resetQueue() {
     return
   }
   selectedFiles.value = []
+  importZip.value = false
   dragActive.value = false
 }
 
@@ -153,16 +161,23 @@ async function uploadAll() {
       }
 
       item.status = 'uploading'
+      item.error = undefined
       try {
-        item.result = await filesApi.uploadFile({
-          file: item.file,
-          pathId: props.targetPathId,
-          relativePath: item.relativePath,
-          encryptionEnabled: uploadEncryptionEnabled.value,
-          conflictStrategy: conflictStrategy.value
-        })
+        if (importZip.value && isZip(item.file)) {
+          const { importMarkdownZip } = await import('@/utils/importMarkdownZip')
+          item.result = await importMarkdownZip(item.file, props.targetPathId, uploadEncryptionEnabled.value)
+        } else {
+          item.result = await filesApi.uploadFile({
+            file: item.file,
+            pathId: props.targetPathId,
+            relativePath: item.relativePath,
+            encryptionEnabled: uploadEncryptionEnabled.value,
+            conflictStrategy: conflictStrategy.value
+          })
+        }
         item.status = 'success'
-      } catch {
+      } catch (error) {
+        item.error = error instanceof Error ? error.message : '上传失败'
         item.status = 'failed'
       }
     }
@@ -206,6 +221,7 @@ watch(
     width="min(760px, calc(100vw - 24px))"
     :close-on-click-modal="false"
     :close-on-press-escape="!uploading"
+    :show-close="!uploading"
     @closed="resetQueue"
   >
     <div class="file-upload-dialog__meta">
@@ -260,7 +276,7 @@ watch(
       />
       <el-icon><UploadFilled /></el-icon>
       <h2>拖拽文件到这里</h2>
-      <p>文件会默认上传到当前目录。</p>
+      <p>支持单篇、多篇 Markdown / HTML 图文包和纯图片 ZIP。</p>
       <div class="file-upload-dialog__actions">
         <label
           class="file-upload-dialog__picker file-upload-dialog__picker--primary"
@@ -287,6 +303,11 @@ watch(
       </div>
     </section>
 
+    <div v-if="hasZip" class="file-upload-dialog__encryption">
+      <el-switch v-model="importZip" :disabled="uploading" active-text="将 ZIP 作为图文文档导入" />
+      <span v-if="importZip">配图存入「附件」，正文、纯图片和 files/ 中的文件导入当前目录，重名时自动重命名。</span>
+      <span v-else>保留原压缩包</span>
+    </div>
     <div class="file-upload-dialog__queue">
       <template v-if="selectedFiles.length">
         <el-table class="file-upload-dialog__queue-table" :data="selectedFiles" border max-height="280">
@@ -294,6 +315,7 @@ watch(
             <template #default="{ row }">
               <strong>{{ row.file.name }}</strong>
               <small v-if="row.relativePath">{{ row.relativePath }}</small>
+              <small v-if="row.error" role="alert">{{ row.error }}</small>
             </template>
           </el-table-column>
           <el-table-column label="大小" width="120">
@@ -320,6 +342,7 @@ watch(
             <div class="file-upload-dialog__queue-file">
               <strong>{{ item.file.name }}</strong>
               <small v-if="item.relativePath">{{ item.relativePath }}</small>
+              <small v-if="item.error" role="alert">{{ item.error }}</small>
               <small>{{ formatFileSize(item.file.size) }}</small>
             </div>
             <div class="file-upload-dialog__queue-actions">
@@ -336,7 +359,7 @@ watch(
 
     <template #footer>
       <el-button :disabled="uploading" @click="visible = false">关闭</el-button>
-      <el-button type="primary" :loading="uploading" :disabled="!selectedFiles.length" @click="uploadAll">开始上传</el-button>
+      <el-button type="primary" :loading="uploading" :disabled="!selectedFiles.length" @click="uploadAll">{{ hasZip && importZip ? '开始导入' : '开始上传' }}</el-button>
     </template>
   </el-dialog>
 </template>

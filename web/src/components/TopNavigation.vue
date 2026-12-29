@@ -7,6 +7,7 @@ import {
   FolderOpened,
   HomeFilled,
   CollectionTag,
+  Picture,
   Setting,
   SwitchButton,
   UploadFilled,
@@ -211,6 +212,9 @@ onBeforeUnmount(() => {
       <el-tooltip content="标签管理" placement="bottom">
         <el-button :icon="CollectionTag" circle @click="navigate('tags')" />
       </el-tooltip>
+      <el-tooltip content="相册" placement="bottom">
+        <el-button :icon="Picture" circle aria-label="相册" :type="route.name === 'albums' ? 'primary' : 'default'" @click="navigate('albums')" />
+      </el-tooltip>
       <el-tooltip content="系统配置" placement="bottom">
         <el-button :icon="Setting" circle @click="navigate('settings')" />
       </el-tooltip>
@@ -225,6 +229,7 @@ onBeforeUnmount(() => {
             <el-dropdown-item :icon="HomeFilled" @click="navigate('dashboard')">首页</el-dropdown-item>
             <el-dropdown-item :icon="FolderOpened" @click="openRootFolder">文件列表</el-dropdown-item>
             <el-dropdown-item :icon="CollectionTag" @click="navigate('tags')">标签管理</el-dropdown-item>
+            <el-dropdown-item :icon="Picture" @click="navigate('albums')">相册</el-dropdown-item>
             <el-dropdown-item divided :icon="SwitchButton" @click="handleLogout">退出登录</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -253,6 +258,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+.top-nav__right :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .top-nav__icon-button {
@@ -339,6 +348,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 480px) {
+  .top-nav__right {
+    gap: 6px;
+  }
+
   .top-nav__brand > span:not(.top-nav__mark) {
     display: none;
   }

@@ -8,6 +8,12 @@ const directoryTreeSource = readFileSync(resolve(process.cwd(), 'src/components/
 const topNavigationSource = readFileSync(resolve(process.cwd(), 'src/components/TopNavigation.vue'), 'utf-8')
 
 describe('MainLayout mobile source contract', () => {
+  it('keeps album access next to tags in the toolbar and menu as well as in the sidebar', () => {
+    expect(topNavigationSource).toMatch(/navigate\('tags'\)[^]*?aria-label="相册"[^]*?navigate\('albums'\)/)
+    expect(topNavigationSource).toMatch(/标签管理<\/el-dropdown-item>\s*<el-dropdown-item[^>]*navigate\('albums'\)/)
+    expect(directoryTreeSource).toContain("name: 'albums'")
+  })
+
   it('uses a drawer-style directory tree on mobile', () => {
     expect(layoutSource).toContain("const MOBILE_QUERY = '(max-width: 820px)'")
     expect(layoutSource).toContain('const sidebarCollapsed = ref(isMobileViewport.value)')

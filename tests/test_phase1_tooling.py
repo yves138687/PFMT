@@ -36,6 +36,9 @@ def test_dev_scripts_exist_and_keep_chinese_notes() -> None:
         "scripts/dev/bootstrap_dev.ps1",
         "scripts/dev/start_server.ps1",
         "scripts/dev/start_web.ps1",
+        "scripts/dev/start_all.ps1",
+        "scripts/dev/start_nginx.ps1",
+        "scripts/dev/start_frpc.ps1",
         "scripts/dev/run_tests.ps1",
         "scripts/dev/self_check.ps1",
     ]
@@ -49,12 +52,11 @@ def test_dev_scripts_exist_and_keep_chinese_notes() -> None:
 def test_windows_one_click_startup_bat_exists() -> None:
     bat_text = read_text("scripts/dev/start_all.bat")
 
-    assert "start_server.ps1" in bat_text
-    assert "start_web.ps1" in bat_text
-    assert "WEB_DIR=%ROOT_DIR%\\web" in bat_text
+    assert "start_all.ps1" in bat_text
+    assert "start_web.ps1" not in bat_text
     assert "pwsh" in bat_text
-    assert "-PackageManager npm" in bat_text
-    assert "Close those windows to stop the services." in bat_text
+    assert "--no-frpc" in bat_text
+    assert "--skip-build" in bat_text
     assert re.search(r"(?m)^exit /b 0$", bat_text)
     assert "--dry-run" in bat_text
 
@@ -81,7 +83,7 @@ def test_frontend_scripts_use_npm_by_default() -> None:
     assert "Test-PfmtWebCommand -Name 'vite'" in start_web_script
     assert "Write-PfmtAccessUrls -Name '前端'" in start_web_script
     assert "Assert-PfmtCommand -Name $PackageManager" in start_web_script
-    assert "Invoke-PfmtNative -Command 'npm'" in run_tests_script
+    assert "Invoke-PfmtWebNative -Command 'npm'" in run_tests_script
 
 
 def test_env_example_contains_only_placeholders() -> None:

@@ -99,7 +99,10 @@ function Invoke-PfmtNative {
 }
 
 function Import-PfmtDotEnv {
-    param([Parameter(Mandatory)][string]$Root)
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [string[]]$AllowedNames
+    )
 
     $envPath = Join-Path $Root '.env'
     if (-not (Test-Path -LiteralPath $envPath)) {
@@ -122,6 +125,9 @@ function Import-PfmtDotEnv {
         if ($key -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
             continue
         }
+        if ($PSBoundParameters.ContainsKey('AllowedNames') -and $key -cnotin $AllowedNames) {
+            continue
+        }
 
         $value = $parts[1].Trim()
         if (
@@ -132,6 +138,34 @@ function Import-PfmtDotEnv {
         }
 
         [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+    }
+}
+
+function Invoke-PfmtWebNative {
+    param(
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [Parameter(Mandatory)][string]$WorkingDirectory
+    )
+
+    $policy = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'web-environment.json') | ConvertFrom-Json
+    $savedEnvironment = [Environment]::GetEnvironmentVariables('Process')
+    try {
+        # npm/install hooks must also run without inherited backend or service credentials.
+        foreach ($name in $savedEnvironment.Keys) {
+            if ($name.ToUpperInvariant() -notin $policy.system -and $name -cnotin $policy.public) {
+                [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+            }
+        }
+        Invoke-PfmtNative -Command $Command -Arguments $Arguments -WorkingDirectory $WorkingDirectory
+    }
+    finally {
+        foreach ($name in @([Environment]::GetEnvironmentVariables('Process').Keys)) {
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        }
+        foreach ($name in $savedEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+        }
     }
 }
 

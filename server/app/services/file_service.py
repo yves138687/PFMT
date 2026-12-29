@@ -1,12 +1,12 @@
 import logging
 import re
 import zipfile
+from collections.abc import Iterator
 from datetime import timedelta, timezone
 from html import escape
 from html.parser import HTMLParser
-from io import BytesIO
 from pathlib import Path
-from collections.abc import Iterator
+from tempfile import TemporaryFile
 from typing import Any
 from uuid import uuid4
 
@@ -16,16 +16,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.exceptions import AppError, AuthenticationError, ConflictError, NotFoundError, UnsupportedFileTypeError
+from app.core.exceptions import (
+    AppError,
+    AuthenticationError,
+    ConflictError,
+    NotFoundError,
+    UnsupportedFileTypeError,
+)
 from app.core.security import now_utc
-from app.models.file import FileInfo, FilePath, FileTag
+from app.models.file import FileInfo, FilePath, FileTag, ImageAttachment
 from app.models.user import UserAccount
 from app.repositories.file_repository import FileRepository, FileTagRepository
 from app.repositories.path_repository import PathRepository
 from app.repositories.session_repository import SessionRepository
 from app.schemas.file import (
-    DocumentCreateRequest,
     DocumentConvertRequest,
+    DocumentCreateRequest,
     DocumentMergeRequest,
     DocumentReadResponse,
     DocumentReadSection,
@@ -40,23 +46,30 @@ from app.schemas.file import (
     FileMoveRequest,
     FilePreviewTokenResponse,
     FileSearchResponse,
+    FileTagCreateRequest,
     FileTagImportRequest,
     FileTagImportResponse,
+    FileTagItem,
     FileTagSuggestionItem,
     FileTagSuggestionResponse,
-    FileTagCreateRequest,
-    FileTagItem,
-    FileTagUpdateRequest,
     FileTagsUpdateRequest,
+    FileTagUpdateRequest,
     FileUpdateRequest,
     FileUploadResponse,
     MarkdownReadResponse,
     TextReadResponse,
 )
+from app.services import document_media, media_export, photo_albums
 from app.services.audit_service import AuditService
+from app.services.path_visibility import collect_visible_path_ids
 from app.services.setting_service import SettingService
 from app.services.storage_service import ContentRange, StorageService, StoredObject
-from app.services.tag_suggestion_service import DEFAULT_SUGGESTION_LIMIT, MAX_SUGGESTION_LIMIT, TagSuggestionService
+from app.services.tag_suggestion_service import (
+    DEFAULT_SUGGESTION_LIMIT,
+    MAX_SUGGESTION_LIMIT,
+    TagSuggestionService,
+)
+from app.utils.document_reading import build_read_sections
 from app.utils.file_type import (
     detect_document_format,
     detect_file_type,
@@ -67,9 +80,7 @@ from app.utils.file_type import (
     normalize_extension,
 )
 from app.utils.ids import new_business_id
-from app.utils.document_reading import build_read_sections
 from app.utils.markdown_headings import iter_markdown_headings
-
 
 # Large documents are rendered one section at a time in the browser. Returning a
 # second, fully rendered HTML copy for those files wastes bandwidth and keeps a
@@ -227,7 +238,7 @@ class FileService:
         if session is None or session.user_id != user_id:
             raise AuthenticationError("视频预览链接无效或已过期")
         include_hidden = self.setting_service.get_bool("hidden.feature_enabled", True) and bool(session.show_hidden_enabled)
-        file_info, parent_path = self._get_visible_file_for_token(
+        file_info, _parent_path = self._get_visible_file_for_token(
             file_id=file_id,
             include_hidden=include_hidden,
             user_id=user_id,
@@ -289,7 +300,7 @@ class FileService:
         if session is None or session.user_id != user_id:
             raise AuthenticationError("嵌入访问链接无效或已过期")
         include_hidden = self.setting_service.get_bool("hidden.feature_enabled", True) and bool(session.show_hidden_enabled)
-        file_info, parent_path = self._get_visible_file_for_token(
+        file_info, _parent_path = self._get_visible_file_for_token(
             file_id=file_id,
             include_hidden=include_hidden,
             user_id=user_id,
@@ -319,6 +330,8 @@ class FileService:
         encryption_enabled: bool | None,
         is_hidden: bool,
         conflict_strategy: FileConflictStrategy = "rename",
+        document_attachment: bool = False,
+        attachment_document_id: str | None = None,
     ) -> FileUploadResponse:
         """上传文件：先流式落盘，再在同一事务内写元数据和审计。"""
 
@@ -326,6 +339,16 @@ class FileService:
         if parent_path is None:
             self._record_failed_upload(current_user.user_id, client_ip, "path_not_found")
             raise NotFoundError("目录不存在")
+
+        inherited_from = []
+        if document_attachment and attachment_document_id:
+            owner, owner_path = self._get_visible_file_and_path(
+                file_id=attachment_document_id, action_type="upload_file",
+                current_user=current_user, client_ip=client_ip,
+            )
+            if not is_hidden and (owner.is_hidden or not self._path_visible(owner_path, include_hidden=False)):
+                inherited_from = [owner.file_id]
+                is_hidden = True
 
         file_id = new_business_id("file")
         original_name = Path(upload_file.filename or "unnamed").name or "unnamed"
@@ -385,6 +408,10 @@ class FileService:
                     },
                     client_ip=client_ip,
                 )
+                marker = self.db.get(ImageAttachment, existing_file.file_id)
+                if marker:
+                    self.db.delete(marker)
+                self._index_upload(existing_file)
                 self.db.commit()
                 self.db.refresh(existing_file)
                 if old_storage_path != stored_object.storage_path:
@@ -437,6 +464,10 @@ class FileService:
                 updated_by=current_user.user_id,
             )
             self.repository.create(file_info)
+            if document_attachment and file_type == "image" and parent_path.path_name == "附件":
+                self.db.flush()
+                self.db.add(ImageAttachment(image_id=file_id, managed=True, inherited_from=inherited_from))
+            self._index_upload(file_info)
             self.audit_service.record(
                 user_id=current_user.user_id,
                 action_type="upload_file",
@@ -471,6 +502,12 @@ class FileService:
                 self.storage_service.delete_object(stored_object.storage_path)
             self._record_failed_upload(current_user.user_id, client_ip, "upload_failed")
             raise
+
+    def _index_upload(self, file: FileInfo) -> None:
+        if file.file_type == "text":
+            self.db.flush()
+            document_media.index_document(self.db, file, self._read_text_content(file))
+            document_media.sync_visibility(self.db)
 
     def create_document(
         self,
@@ -797,6 +834,8 @@ class FileService:
                 detail={"document_format": document_format, "size_bytes": stored_object.size_bytes},
                 client_ip=client_ip,
             )
+            document_media.index_document(self.db, file_info, payload.content)
+            document_media.sync_visibility(self.db)
             self.db.commit()
             self.db.refresh(file_info)
             return DocumentReadResponse(
@@ -978,6 +1017,7 @@ class FileService:
                 },
                 client_ip=client_ip,
             )
+            document_media.sync_visibility(self.db)
             self.db.commit()
             self.db.refresh(merged_file)
         except Exception:
@@ -1199,7 +1239,7 @@ class FileService:
         file_id: str,
         current_user: UserAccount,
         client_ip: str | None,
-    ) -> tuple[FileInfo, Iterator[bytes]]:
+    ) -> tuple[FileInfo, int, Iterator[bytes]]:
         """导出单个文件本体，返回解密后的明文流。"""
 
         file_info, _parent_path = self._get_visible_file_and_path(
@@ -1219,7 +1259,14 @@ class FileService:
             client_ip=client_ip,
         )
         self.db.commit()
-        return file_info, self.storage_service.iter_content_chunks(file_info)
+        length, content = media_export.original_content(self, file_info, current_user)
+        return file_info, length, content
+
+    def preview_export(self, payload, current_user, client_ip):
+        files = [self._get_visible_file_and_path(
+            file_id=key, action_type="export_files", current_user=current_user, client_ip=client_ip
+        )[0] for key in payload.file_ids]
+        return media_export.preview(self, files, current_user)
 
     def export_files_content(
         self,
@@ -1230,8 +1277,8 @@ class FileService:
     ) -> tuple[str, str, int, Iterator[bytes]]:
         """批量导出文件：单文件返回本体，多文件返回 zip 压缩包。"""
 
-        if len(payload.file_ids) == 1:
-            file_info, chunks = self.export_file_content(
+        if len(payload.file_ids) == 1 and payload.mode == "original":
+            file_info, length, chunks = self.export_file_content(
                 file_id=payload.file_ids[0],
                 current_user=current_user,
                 client_ip=client_ip,
@@ -1239,11 +1286,12 @@ class FileService:
             return (
                 file_info.original_name,
                 file_info.mime_type or "application/octet-stream",
-                file_info.size_bytes,
+                length,
                 chunks,
             )
 
         files: list[FileInfo] = []
+        zip_buffer = None
         try:
             for file_id in payload.file_ids:
                 file_info, _parent_path = self._get_visible_file_and_path(
@@ -1254,29 +1302,41 @@ class FileService:
                 )
                 files.append(file_info)
 
-            zip_buffer = BytesIO()
+            if payload.mode != "original":
+                result = media_export.package(self, files, current_user, payload.mode)
+                for file in files:
+                    self.repository.mark_accessed(file)
+                self.audit_service.record(user_id=current_user.user_id, action_type="export_files",
+                    target_type="file", result="success", client_ip=client_ip,
+                    detail={"mode": payload.mode, "count": len(files), "size_bytes": result[2]})
+                self.db.commit()
+                return result
+            zip_buffer = TemporaryFile()
             used_names: set[str] = set()
             with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
                 for file_info in files:
                     archive_name = self._unique_export_name(file_info.original_name, used_names)
                     with archive.open(archive_name, mode="w") as zip_entry:
-                        for chunk in self.storage_service.iter_content_chunks(file_info):
+                        _, content = media_export.original_content(self, file_info, current_user)
+                        for chunk in content:
                             zip_entry.write(chunk)
                     self.repository.mark_accessed(file_info)
 
-            zip_bytes = zip_buffer.getvalue()
+            length = zip_buffer.tell()
             export_name = f"pfmt-export-{now_utc().strftime('%Y%m%d-%H%M%S')}.zip"
             self.audit_service.record(
                 user_id=current_user.user_id,
                 action_type="export_files",
                 target_type="file",
                 result="success",
-                detail={"count": len(files), "size_bytes": len(zip_bytes)},
+                detail={"count": len(files), "size_bytes": length},
                 client_ip=client_ip,
             )
             self.db.commit()
-            return export_name, "application/zip", len(zip_bytes), self._iter_bytes(zip_bytes)
+            return export_name, "application/zip", length, media_export.chunks(zip_buffer)
         except Exception:
+            if zip_buffer is not None:
+                zip_buffer.close()
             self.db.rollback()
             self.audit_service.record(
                 user_id=current_user.user_id,
@@ -1336,6 +1396,11 @@ class FileService:
             },
             client_ip=client_ip,
         )
+        if payload.is_hidden is not None:
+            state = self.db.get(ImageAttachment, file_id)
+            if state:
+                state.inherited_from = []
+            document_media.sync_visibility(self.db)
         self.db.commit()
         self.db.refresh(file_info)
         self.logger.info(
@@ -1798,6 +1863,10 @@ class FileService:
             client_ip=client_ip,
         )
         try:
+            state = self.db.get(ImageAttachment, file_id)
+            if state and target_path.path_id != parent_path.path_id:
+                state.managed = False
+            document_media.sync_visibility(self.db)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -1815,6 +1884,29 @@ class FileService:
         )
         return self._to_detail_response(file_info, target_path)
 
+    def _media_scope(self, current_user):
+        hidden = self._include_hidden_files(current_user=current_user)
+        paths = self.path_repository.list_active(include_hidden=True)
+        return set(self._visible_path_ids(paths=paths, include_hidden=hidden)), hidden
+
+    def albums(self, current_user):
+        library = document_media.albums(self.db, *self._media_scope(current_user))
+        return photo_albums.decorate(self.db, current_user.user_id, library, self._include_hidden_files(current_user=current_user))
+
+    def change_album(self, current_user, payload):
+        library = document_media.albums(self.db, *self._media_scope(current_user))
+        photo_albums.change(self.db, current_user.user_id, library, payload, self._include_hidden_files(current_user=current_user))
+        return self.albums(current_user)
+
+    def preview_delete(self, payload, current_user, client_ip):
+        for key in payload.file_ids:
+            self._get_visible_file_and_path(file_id=key, action_type="preview_delete",
+                                            current_user=current_user, client_ip=client_ip)
+        count, eligible = document_media.deletion_plan(
+            self.db, set(payload.file_ids), *self._media_scope(current_user))
+        return {"image_count": count, "attachment_ids": [item.file_id for item in eligible],
+                "size_bytes": sum(item.size_bytes for item in eligible)}
+
     def delete_file(
         self,
         *,
@@ -1830,6 +1922,7 @@ class FileService:
             current_user=current_user,
             client_ip=client_ip,
         )
+        document_media.protect_referenced_images(self.db, [file_info])
         storage_path = file_info.storage_path
         self.repository.soft_delete(file_info, user_id=current_user.user_id)
         self.audit_service.record(
@@ -1841,6 +1934,7 @@ class FileService:
             detail={"path_id": file_info.path_id},
             client_ip=client_ip,
         )
+        document_media.sync_visibility(self.db)
         self.db.commit()
         self.storage_service.delete_object(storage_path)
         self.logger.info(
@@ -1868,6 +1962,14 @@ class FileService:
                 )
                 files_to_delete.append(file_info)
 
+            document_media.protect_referenced_images(self.db, files_to_delete)
+            if payload.attachment_ids:
+                _, eligible = document_media.deletion_plan(
+                    self.db, set(payload.file_ids), *self._media_scope(current_user))
+                approved = set(payload.attachment_ids)
+                if not approved.issubset({item.file_id for item in eligible}):
+                    raise ConflictError("配图引用已变化，请重新确认删除")
+                files_to_delete.extend(item for item in eligible if item.file_id in approved)
             storage_paths = [file_info.storage_path for file_info in files_to_delete]
             for file_info in files_to_delete:
                 self.repository.soft_delete(file_info, user_id=current_user.user_id)
@@ -1880,9 +1982,11 @@ class FileService:
                 detail={
                     "file_ids": payload.file_ids,
                     "count": len(files_to_delete),
+                    "attachment_ids": payload.attachment_ids,
                 },
                 client_ip=client_ip,
             )
+            document_media.sync_visibility(self.db)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -1989,26 +2093,8 @@ class FileService:
     def _visible_path_ids(self, *, paths: list[FilePath], include_hidden: bool) -> list[str]:
         """返回当前会话可见的目录 ID；隐藏祖先目录下的内容也不暴露。"""
 
-        if include_hidden:
-            return [path.path_id for path in paths]
-
-        path_by_id = {path.path_id: path for path in paths}
-        return [
-            path.path_id
-            for path in paths
-            if self._path_and_ancestors_visible(path, path_by_id=path_by_id)
-        ]
-
-    @staticmethod
-    def _path_and_ancestors_visible(path: FilePath, *, path_by_id: dict[str, FilePath]) -> bool:
-        """判断目录本身及祖先目录是否均未隐藏。"""
-
-        current: FilePath | None = path
-        while current is not None:
-            if current.is_hidden:
-                return False
-            current = path_by_id.get(current.parent_path_id) if current.parent_path_id else None
-        return True
+        visible = collect_visible_path_ids(paths, include_hidden=include_hidden)
+        return [path.path_id for path in paths if path.path_id in visible]
 
     def _get_visible_file_and_path(
         self,
@@ -2207,7 +2293,7 @@ class FileService:
             encryption_enabled=should_encrypt,
             parent_storage_path=parent_path.storage_path,
         )
-        return self.repository.create(
+        generated = self.repository.create(
             FileInfo(
                 file_id=target_file_id,
                 path_id=path_id,
@@ -2233,6 +2319,11 @@ class FileService:
                 updated_by=current_user.user_id,
             )
         )
+
+        self.db.flush()
+        document_media.index_document(self.db, generated, content)
+        document_media.sync_visibility(self.db)
+        return generated
 
     @staticmethod
     def _document_to_plain_text(content: str, source_format: str) -> str:
@@ -2367,8 +2458,8 @@ class FileService:
         return self._path_visible(parent_path, include_hidden=include_hidden)
 
     def _path_visible(self, path: FilePath, *, include_hidden: bool) -> bool:
-        paths = {item.path_id: item for item in self.path_repository.list_active(include_hidden=True)}
-        return self._path_and_ancestors_visible(path, path_by_id=paths) if not include_hidden else True
+        paths = self.path_repository.list_active(include_hidden=include_hidden)
+        return path.path_id in collect_visible_path_ids(paths, include_hidden=include_hidden)
 
     @staticmethod
     def _logical_path(parent_path: FilePath, file_info: FileInfo) -> str:

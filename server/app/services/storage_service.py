@@ -5,8 +5,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import UploadFile
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import UploadFile
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError
@@ -447,6 +447,9 @@ class StorageService:
                 slice_start = max(content_range.start - plain_start, 0)
                 slice_end = min(content_range.end - plain_start + 1, len(plaintext))
                 yield plaintext[slice_start:slice_end]
+
+    def object_exists(self, storage_path: str) -> bool:
+        return self._absolute_object_path(storage_path).is_file()
 
     def delete_object(self, storage_path: str) -> None:
         """补偿删除已经落盘但元数据入库失败的对象文件。"""

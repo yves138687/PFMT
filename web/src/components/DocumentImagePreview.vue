@@ -122,6 +122,7 @@ function stopPan(event?: PointerEvent) {
         />
         <el-empty v-else-if="!loading" description="图片加载失败" />
       </div>
+      <slot />
     </div>
   </Teleport>
 </template>

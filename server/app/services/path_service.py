@@ -10,8 +10,16 @@ from app.models.file import FilePath
 from app.models.user import UserAccount
 from app.repositories.file_repository import FileRepository
 from app.repositories.path_repository import PathRepository
-from app.schemas.path import PathCreateRequest, PathMoveRequest, PathRead, PathTreeNode, PathUpdateRequest
+from app.schemas.path import (
+    PathCreateRequest,
+    PathMoveRequest,
+    PathRead,
+    PathTreeNode,
+    PathUpdateRequest,
+)
 from app.services.audit_service import AuditService
+from app.services.document_media import protect_referenced_images, sync_visibility
+from app.services.path_visibility import collect_visible_path_ids
 from app.services.setting_service import SettingService
 from app.services.storage_service import StorageService
 from app.utils.ids import new_business_id
@@ -289,6 +297,7 @@ class PathService:
             client_ip=client_ip,
         )
         try:
+            sync_visibility(self.db)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -401,6 +410,7 @@ class PathService:
             client_ip=client_ip,
         )
         try:
+            sync_visibility(self.db)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -464,6 +474,7 @@ class PathService:
         subtree = self._active_subtree(path.path_id)
         path_ids = [item.path_id for item in subtree]
         files = self.file_repository.list_active_by_path_ids(path_ids)
+        protect_referenced_images(self.db, files)
         updated_at = now_utc()
 
         for file_info in files:
@@ -484,6 +495,7 @@ class PathService:
             client_ip=client_ip,
         )
         try:
+            sync_visibility(self.db)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -515,21 +527,9 @@ class PathService:
     def _can_access_path(self, path: FilePath, *, current_user: UserAccount | None) -> bool:
         """校验目录及祖先目录是否对当前会话可见。"""
 
-        if self._include_hidden(current_user=current_user):
-            return True
-        if path.is_hidden:
-            return False
-
-        paths = {item.path_id: item for item in self.repository.list_active(include_hidden=True)}
-        parent_id = path.parent_path_id
-        while parent_id:
-            parent = paths.get(parent_id)
-            if parent is None:
-                return False
-            if parent.is_hidden:
-                return False
-            parent_id = parent.parent_path_id
-        return True
+        include_hidden = self._include_hidden(current_user=current_user)
+        paths = self.repository.list_active(include_hidden=include_hidden)
+        return path.path_id in collect_visible_path_ids(paths, include_hidden=include_hidden)
 
     @staticmethod
     def _join_full_path(parent_full_path: str, path_name: str) -> str:

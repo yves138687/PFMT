@@ -98,6 +98,32 @@ CREATE TABLE IF NOT EXISTS file_info (
         ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS photo_album (
+    is_hidden BOOLEAN NOT NULL DEFAULT 0,
+    user_id TEXT NOT NULL REFERENCES user_account(user_id),
+    album_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    images JSON NOT NULL DEFAULT '[]',
+    cover TEXT,
+    version INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, album_id)
+);
+
+CREATE TABLE IF NOT EXISTS document_media (
+    document_id TEXT PRIMARY KEY REFERENCES file_info(file_id),
+    checksum TEXT NOT NULL,
+    image_ids JSON NOT NULL,
+    reference_ids JSON NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS image_attachment (
+    was_linked BOOLEAN NOT NULL DEFAULT 0,
+    image_id TEXT PRIMARY KEY REFERENCES file_info(file_id),
+    managed BOOLEAN NOT NULL DEFAULT 0,
+    inherited_from JSON NOT NULL DEFAULT '[]'
+);
+
 CREATE TABLE IF NOT EXISTS file_tag (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tag_id TEXT NOT NULL,

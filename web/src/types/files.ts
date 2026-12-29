@@ -112,7 +112,46 @@ export interface FileDashboardSummary {
   recent_accessed: FileDetail[]
 }
 
+export interface AlbumStorage {
+  complete: boolean
+  sizes: Record<string, number>
+  names: Record<string, string>
+  folders: Record<string, string>
+  total_bytes: number
+  unused: string[]
+  eligible: string[]
+  unused_bytes: number
+  eligible_bytes: number
+  duplicates: string[][]
+  duplicate_bytes: number
+}
+
+export interface AlbumItem {
+  is_hidden?: boolean
+  id: string
+  name: string
+  path_id: string
+}
+
+export interface AlbumChange {
+  is_hidden?: boolean
+  action: 'visibility' | 'create' | 'rename' | 'delete' | 'add' | 'remove' | 'cover' | 'favorite' | 'unfavorite'
+  album_id?: string
+  name?: string
+  image_ids?: string[]
+}
+
+export interface AlbumLibrary {
+  custom?: { is_hidden?: boolean; id: string; name: string; images: string[]; cover?: string }[]
+  favorites?: string[]
+  images: AlbumItem[]
+  documents: (AlbumItem & { images: string[]; cover?: string })[]
+}
+
 export interface UploadFilePayload {
+  isHidden?: boolean
+  documentAttachment?: boolean
+  attachmentDocumentId?: string
   file: File
   pathId: string
   relativePath?: string
@@ -197,5 +236,6 @@ export interface DocumentMergePayload {
 }
 
 export interface FileBatchDeletePayload {
+  attachment_ids?: string[]
   file_ids: string[]
 }

@@ -1,5 +1,5 @@
-from collections.abc import Generator
 import logging
+from collections.abc import Generator
 from pathlib import Path
 
 from sqlalchemy import Engine, create_engine, event, text
@@ -93,6 +93,10 @@ def _patch_sqlite_schema(engine: Engine) -> None:
         return
 
     with engine.begin() as connection:
+        for table, field in (("photo_album", "is_hidden"), ("image_attachment", "was_linked")):
+            names = {row[1] for row in connection.execute(text(f"PRAGMA table_info({table})"))}
+            if names and field not in names:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {field} BOOLEAN NOT NULL DEFAULT 0"))
         columns = {
             row[1]
             for row in connection.execute(text("PRAGMA table_info(file_info)")).all()

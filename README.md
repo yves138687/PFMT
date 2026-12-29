@@ -288,14 +288,17 @@ pwsh ./scripts/dev/bootstrap_dev.ps1
 ### 本地启动
 
 ```powershell
-pwsh ./scripts/dev/start_server.ps1
-pwsh ./scripts/dev/start_web.ps1
+scripts\dev\start_all.bat
+# 不启动内网穿透时：
+scripts\dev\start_all.bat --local-only
 ```
 
 默认地址：
 
 - 后端：`http://127.0.0.1:8000`
 - 前端：`http://127.0.0.1:5173`
+
+一键启动依次启动或复用后端、构建前端 `dist`、启动/重载 Nginx，再启动原 FRP 配置中的内网穿透。5173 由 Nginx 提供静态页面和 `/api` 代理，不运行 Vite 开发服务。Nginx 默认目录为 `D:\software\nginx-1.28.3`；具体参数、日志和本机热更新开发方式见 [本地脚本说明](scripts/dev/README.md)。
 
 开发默认账号：
 

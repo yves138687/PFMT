@@ -9,8 +9,9 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError, AuthenticationError
 from app.models.user import UserAccount
 from app.schemas.file import (
-    DocumentCreateRequest,
+    AlbumChange,
     DocumentConvertRequest,
+    DocumentCreateRequest,
     DocumentMergeRequest,
     DocumentReadResponse,
     DocumentSaveRequest,
@@ -28,12 +29,13 @@ from app.schemas.file import (
     FileTagsUpdateRequest,
     FileUpdateRequest,
     FileUploadResponse,
+    ImageCleanup,
     MarkdownReadResponse,
     TextReadResponse,
 )
+from app.services import image_storage
 from app.services.file_service import FileService
 from app.services.storage_service import ContentRange
-
 
 router = APIRouter()
 
@@ -102,6 +104,56 @@ def search_files(
     )
 
 
+@router.get("/albums")
+def albums(
+    current_user: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+):
+    return FileService(db, settings).albums(current_user)
+
+
+@router.post("/albums")
+def change_album(
+    payload: AlbumChange,
+    current_user: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+):
+    return FileService(db, settings).change_album(current_user, payload)
+
+
+@router.get("/albums/storage")
+def album_storage(
+    current_user: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+):
+    return image_storage.report(FileService(db, settings), current_user)
+
+
+@router.post("/albums/cleanup")
+def cleanup_images(
+    payload: ImageCleanup,
+    current_user: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+    client_ip: str | None = Depends(get_client_ip),
+):
+    return image_storage.cleanup(FileService(db, settings), current_user, payload, client_ip)
+
+
+@router.post("/delete-preview")
+def preview_delete(
+    payload: FileBatchDeleteRequest,
+    current_user: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+    client_ip: str | None = Depends(get_client_ip),
+):
+    return FileService(db, settings).preview_delete(payload, current_user, client_ip)
+
+
 @router.get("/dashboard", response_model=FileDashboardSummaryResponse)
 def get_dashboard_summary(
     current_user: UserAccount = Depends(get_current_user),
@@ -115,6 +167,18 @@ def get_dashboard_summary(
         current_user=current_user,
         client_ip=client_ip,
     )
+
+
+@router.post("/export-preview")
+def export_preview(
+    payload: FileExportRequest,
+    current_user: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+    client_ip: str | None = Depends(get_client_ip),
+):
+    service = FileService(db, settings)
+    return service.preview_export(payload, current_user, client_ip)
 
 
 @router.post("/export")
@@ -153,7 +217,7 @@ def export_file(
 ) -> StreamingResponse:
     """导出单个文件本体，按需解密后返回。"""
 
-    file_info, chunks = FileService(db, settings).export_file_content(
+    file_info, length, chunks = FileService(db, settings).export_file_content(
         file_id=file_id,
         current_user=current_user,
         client_ip=client_ip,
@@ -165,7 +229,7 @@ def export_file(
         media_type=media_type,
         headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quoted_name}",
-            "Content-Length": str(file_info.size_bytes),
+            "Content-Length": str(length),
         },
     )
 
@@ -517,6 +581,8 @@ async def upload_file(
     path_id: str = Form(default="root"),
     encryption_enabled: bool | None = Form(default=None),
     is_hidden: bool = Form(default=False),
+    document_attachment: bool = Form(default=False),
+    attachment_document_id: str | None = Form(default=None),
     conflict_strategy: FileConflictStrategy = Form(default="rename"),
     current_user: UserAccount = Depends(get_current_user),
     db: Session = Depends(get_db_session),
@@ -533,6 +599,8 @@ async def upload_file(
         encryption_enabled=encryption_enabled,
         is_hidden=is_hidden,
         conflict_strategy=conflict_strategy,
+        document_attachment=document_attachment,
+        attachment_document_id=attachment_document_id,
     )
 
 

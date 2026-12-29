@@ -3,7 +3,7 @@ import html
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -11,7 +11,6 @@ import jieba
 import jieba.analyse
 
 from app.models.file import FileTag
-
 
 TagSuggestionSource = Literal["existing_tag_match", "keyword_weight"]
 
@@ -141,6 +140,12 @@ class _StreamKeywordAnalyzer:
     tag_counts: Counter[str] = field(default_factory=Counter)
 
     def __post_init__(self) -> None:
+        # 标签由数据库持久化；每次只加载当前会话可见词条，避免污染全局词典。
+        self.tokenizer = jieba.Tokenizer()
+        for tag in self.existing_tags:
+            word = tag.tag_name.strip()
+            if word:
+                self.tokenizer.add_word(word)
         self.matchers = [_build_existing_tag_matcher(tag) for tag in self.existing_tags if tag.tag_name.strip()]
         max_tag_length = max((len(tag.tag_name) for tag in self.existing_tags), default=0)
         self.tail_chars = max(MIN_TAIL_CHARS, max_tag_length - 1)
@@ -185,7 +190,7 @@ class _StreamKeywordAnalyzer:
     def _count_terms(self, text: str, *, weight: float, heading: bool) -> None:
         cleaned = _prepare_for_tokenize(text)
         normalized_tokens: list[str] = []
-        for token in jieba.cut(cleaned, cut_all=False):
+        for token in self.tokenizer.cut(cleaned, cut_all=False):
             normalized = _normalize_token(token)
             if not _is_valid_keyword(normalized):
                 continue

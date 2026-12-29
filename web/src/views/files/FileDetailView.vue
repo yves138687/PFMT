@@ -8,6 +8,7 @@ import { filesApi } from '@/api/files'
 import FilePropertiesDialog from '@/components/FilePropertiesDialog.vue'
 import { useSettingsStore } from '@/stores/settingsStore'
 import type { FileDetail } from '@/types/files'
+import { exportOptions } from '@/utils/exportOptions'
 import { saveBlobResponse } from '@/utils/download'
 import { formatDateTime, formatFileSize } from '@/utils/format'
 import { renderMarkdown } from '@/utils/markdown'
@@ -153,8 +154,13 @@ async function exportCurrentFile() {
 
   exportLoading.value = true
   try {
-    const response = await filesApi.exportFile(detail.value.file_id)
-    saveBlobResponse(response, detail.value.original_name)
+    const target = detail.value
+    const mode = await exportOptions([target])
+    if (!mode) return
+    const response = mode === 'original'
+      ? await filesApi.exportFile(target.file_id)
+      : await filesApi.exportFiles([target.file_id], mode)
+    saveBlobResponse(response, mode === 'original' ? target.original_name : target.original_name + '.zip')
     ElMessage.success('文件已开始导出')
   } finally {
     exportLoading.value = false

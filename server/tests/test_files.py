@@ -1,23 +1,25 @@
-from pathlib import Path
+import zipfile
 from datetime import timedelta, timezone
 from io import BytesIO
-import zipfile
+from pathlib import Path
 
 import jwt
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from app.core.security import now_utc
 from app.core.config import get_settings
 from app.core.database import get_engine
+from app.core.security import now_utc
 from app.models.audit import AuditLog
 from app.models.file import FileInfo, FileTag, FileTagRel
 from app.models.system import FileKeyVersion
 from app.services.file_key_service import FileKeyRotationService, FileKeyService
 from app.services.storage_integrity_service import StorageIntegrityService
-from app.services.storage_service import WINDOWS_MAX_COMPONENT_CHARS, WINDOWS_SAFE_MAX_PATH_CHARS
+from app.services.storage_service import (
+    WINDOWS_MAX_COMPONENT_CHARS,
+    WINDOWS_SAFE_MAX_PATH_CHARS,
+)
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 
 def test_upload_uses_random_storage_object_name(client: TestClient, auth_headers: dict[str, str]) -> None:
@@ -542,6 +544,53 @@ def test_file_tag_suggestions_match_existing_tags_and_weight_full_document(
     assert oversized_response.status_code == 422
 
 
+def test_saved_file_tags_join_only_visible_session_tokenizer(
+    client: TestClient, auth_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.tag_suggestion_service import _StreamKeywordAnalyzer
+
+    word = "星际知识编排平台"
+    uploaded = client.post(
+        "/api/files/upload", headers=auth_headers, data={"path_id": "root"},
+        files={"file": ("dictionary.txt", word.encode("utf-8"), "text/plain")},
+    )
+    assert uploaded.status_code == 201
+    file_id = uploaded.json()["file_id"]
+    assert client.put(f"/api/files/{file_id}/tags", headers=auth_headers,
+                      json={"tag_names": [word]}).status_code == 200
+    observed = []
+    initialize = _StreamKeywordAnalyzer.__post_init__
+
+    def capture_dictionary(self):
+        initialize(self)
+        observed.append(word in list(self.tokenizer.cut(word)))
+
+    monkeypatch.setattr(_StreamKeywordAnalyzer, "__post_init__", capture_dictionary)
+
+    def suggest():
+        assert client.post(f"/api/files/{visible_id}/tag-suggestions", headers=auth_headers).status_code == 200
+
+    visible_id = file_id
+    suggest()
+    # 隐藏原文档后，该标签仅关联隐藏文件，不应继续进入普通会话的词典。
+    assert client.patch(f"/api/files/{file_id}", headers=auth_headers,
+                        json={"is_hidden": True}).status_code == 200
+    visible = client.post(
+        "/api/files/upload", headers=auth_headers, data={"path_id": "root"},
+        files={"file": ("visible.txt", b"visible content", "text/plain")},
+    )
+    assert visible.status_code == 201
+    visible_id = visible.json()["file_id"]
+    suggest()
+    assert client.put("/api/auth/hidden-content", headers=auth_headers,
+                      json={"enabled": True}).status_code == 200
+    suggest()
+    assert client.put("/api/auth/hidden-content", headers=auth_headers,
+                      json={"enabled": False}).status_code == 200
+    suggest()
+    assert observed == [True, False, True, False]
+
+
 def test_file_tag_suggestions_respect_hidden_visibility_and_file_type(
     client: TestClient, auth_headers: dict[str, str]
 ) -> None:
@@ -610,7 +659,7 @@ def test_tag_management_usage_respects_hidden_visibility(
         headers=auth_headers,
         json={"path_name": "Hidden Tags", "parent_path_id": "root", "is_hidden": True},
     ).json()
-    visible_tag = client.post("/api/tags", headers=auth_headers, json={"tag_name": "visible-only"}).json()
+    assert client.post("/api/tags", headers=auth_headers, json={"tag_name": "visible-only"}).is_success
     hidden_tag = client.post("/api/tags", headers=auth_headers, json={"tag_name": "hidden-only"}).json()
     shared_tag = client.post("/api/tags", headers=auth_headers, json={"tag_name": "shared"}).json()
     hidden_path_tag = client.post("/api/tags", headers=auth_headers, json={"tag_name": "hidden-path-only"}).json()

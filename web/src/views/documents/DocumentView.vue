@@ -46,6 +46,7 @@ import {
   buildHtmlSourceOutline,
   buildMarkdownOutline
 } from '@/utils/documentOutline'
+import { exportOptions } from '@/utils/exportOptions'
 import { saveBlobResponse } from '@/utils/download'
 import { extractDocumentImageFileId } from '@/utils/documentMedia'
 import { buildReadSections } from '@/utils/documentReading'
@@ -591,8 +592,13 @@ async function exportDocument() {
 
   exporting.value = true
   try {
-    const response = await filesApi.exportFile(currentDocument.file_id)
-    saveBlobResponse(response, currentDocument.original_name)
+    const target = currentDocument
+    const mode = await exportOptions([target])
+    if (!mode) return
+    const response = mode === 'original'
+      ? await filesApi.exportFile(target.file_id)
+      : await filesApi.exportFiles([target.file_id], mode)
+    saveBlobResponse(response, mode === 'original' ? target.original_name : target.original_name + '.zip')
     ElMessage.success('文件已开始导出')
   } finally {
     exporting.value = false
@@ -1002,6 +1008,8 @@ async function insertUploadedImages(files: File[]) {
       const uploaded = await filesApi.uploadFile({
         file,
         pathId: attachmentPathId,
+        documentAttachment: true,
+        attachmentDocumentId: currentDocument.file_id,
         encryptionEnabled: true,
         conflictStrategy: 'rename'
       })
@@ -1530,6 +1538,7 @@ onBeforeUnmount(() => {
     <DocumentEmbedDialog
       v-model="embedDialogVisible"
       :mode="embedDialogMode"
+      :document-id="documentContent?.file_id"
       :parent-path-id="fromPathId ?? 'root'"
       @insert="handleEmbedInsert"
     />

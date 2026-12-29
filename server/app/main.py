@@ -1,5 +1,5 @@
-from contextlib import asynccontextmanager
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,12 +8,14 @@ from fastapi.responses import JSONResponse
 from app.api.compat import router as compat_router
 from app.api.router import api_router
 from app.core.config import get_settings
-from app.core.database import init_database
+from app.core.database import get_session_factory, init_database
 from app.core.exceptions import AppError
 from app.core.logging import RequestLoggingMiddleware, configure_logging
-from app.core.seed import seed_application_data
 from app.core.security import validate_startup_security
+from app.core.seed import seed_application_data
+from app.services.document_media import backfill
 from app.services.file_key_service import FileKeyRotationService
+from app.services.file_service import FileService
 from app.services.storage_integrity_service import StorageIntegrityService
 
 
@@ -28,6 +30,8 @@ async def lifespan(_app: FastAPI):
     init_database(settings)
     seed_application_data(settings)
     storage_integrity.verify_inventory()
+    with get_session_factory(settings)() as db:
+        backfill(db, FileService(db, settings)._read_text_content)
     FileKeyRotationService(settings).start_once()
     logging.getLogger("pfmt.app").info("PFMT 后端启动完成")
     yield

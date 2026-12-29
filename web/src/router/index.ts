@@ -23,6 +23,12 @@ export const routes: RouteRecordRaw[] = [
     },
     children: [
       {
+        path: 'albums',
+        name: 'albums',
+        component: () => import('@/views/AlbumView.vue'),
+        meta: { title: '相册', requiresAuth: true }
+      },
+      {
         path: 'dashboard',
         name: 'dashboard',
         component: () => import('@/views/dashboard/DashboardView.vue'),

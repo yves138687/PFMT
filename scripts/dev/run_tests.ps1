@@ -31,6 +31,10 @@ function Invoke-PfmtTestStep {
 }
 
 # 先跑静态自检，保证合同、示例配置和脚本入口没有漂移。
+Invoke-PfmtTestStep -Name '前端启动环境隔离' -Action {
+    & (Join-Path $PSScriptRoot 'tests/web-environment.test.ps1')
+}
+
 Invoke-PfmtTestStep -Name '阶段一静态自检' -Action {
     & (Join-Path $PSScriptRoot 'self_check.ps1') -StaticOnly -WarnOnly
 }
@@ -87,7 +91,7 @@ if (-not $SkipWeb) {
                         if (Test-Path -LiteralPath (Join-Path $webDir 'node_modules\.pnpm')) {
                             throw "检测到 pnpm 结构的 web\node_modules，但未找到 Vitest。请清理 web\node_modules 后再用 npm 重新安装。"
                         }
-                        Invoke-PfmtNative -Command 'npm' -Arguments @('install') -WorkingDirectory $webDir
+                        Invoke-PfmtWebNative -Command 'npm' -Arguments @('install') -WorkingDirectory $webDir
                     }
                 }
             }
@@ -100,12 +104,12 @@ if (-not $SkipWeb) {
 
             if ($scriptNames -contains 'test') {
                 Invoke-PfmtTestStep -Name '前端 test 脚本' -Action {
-                    Invoke-PfmtNative -Command 'npm' -Arguments @('test') -WorkingDirectory $webDir
+                    Invoke-PfmtWebNative -Command 'npm' -Arguments @('test') -WorkingDirectory $webDir
                 }
             }
             elseif ($scriptNames -contains 'test:unit') {
                 Invoke-PfmtTestStep -Name '前端 test:unit 脚本' -Action {
-                    Invoke-PfmtNative -Command 'npm' -Arguments @('run', 'test:unit') -WorkingDirectory $webDir
+                    Invoke-PfmtWebNative -Command 'npm' -Arguments @('run', 'test:unit') -WorkingDirectory $webDir
                 }
             }
             else {
@@ -115,7 +119,7 @@ if (-not $SkipWeb) {
             if ($IncludeE2E) {
                 if ($scriptNames -contains 'test:e2e') {
                     Invoke-PfmtTestStep -Name '前端端到端测试' -Action {
-                        Invoke-PfmtNative -Command 'npm' -Arguments @('run', 'test:e2e') -WorkingDirectory $webDir
+                        Invoke-PfmtWebNative -Command 'npm' -Arguments @('run', 'test:e2e') -WorkingDirectory $webDir
                     }
                 }
                 else {

@@ -12,6 +12,7 @@ const props = defineProps<{
   modelValue: boolean
   mode: 'image' | 'file'
   parentPathId: string
+  documentId?: string
 }>()
 
 const emit = defineEmits<{
@@ -56,6 +57,8 @@ async function handleFileChange(file: { raw?: File }) {
     const uploaded = await filesApi.uploadFile({
       file: raw,
       pathId: attachmentPathId,
+      documentAttachment: true,
+      attachmentDocumentId: props.documentId,
       encryptionEnabled: true,
       conflictStrategy: 'rename'
     })

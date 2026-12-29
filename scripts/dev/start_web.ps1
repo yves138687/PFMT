@@ -12,7 +12,8 @@ param(
 . "$PSScriptRoot\pfmt-dev-common.ps1"
 
 $root = Get-PfmtRoot
-Import-PfmtDotEnv -Root $root
+$webEnvironment = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'web-environment.json') | ConvertFrom-Json
+Import-PfmtDotEnv -Root $root -AllowedNames $webEnvironment.public
 
 if ([string]::IsNullOrWhiteSpace($HostName)) {
     $HostName = Get-PfmtEnvValue -Name 'PFMT_WEB_HOST' -Default '0.0.0.0'
@@ -68,7 +69,7 @@ if (-not $SkipInstall) {
 
         # 本地启动前校验依赖；CI 可通过 -SkipInstall 交给流水线缓存。
         Write-PfmtInfo "安装前端依赖：$PackageManager $($installArgs -join ' ')"
-        Invoke-PfmtNative -Command $PackageManager -Arguments $installArgs -WorkingDirectory $webDir
+        Invoke-PfmtWebNative -Command $PackageManager -Arguments $installArgs -WorkingDirectory $webDir
     }
 }
 
@@ -80,4 +81,4 @@ else {
 }
 
 Write-PfmtAccessUrls -Name '前端' -HostName $HostName -Port $Port
-Invoke-PfmtNative -Command $PackageManager -Arguments $devArgs -WorkingDirectory $webDir
+Invoke-PfmtWebNative -Command $PackageManager -Arguments $devArgs -WorkingDirectory $webDir

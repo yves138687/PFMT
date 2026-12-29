@@ -3,7 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-
 DocumentFormat = str
 FileConflictStrategy = Literal["rename", "overwrite"]
 
@@ -304,9 +303,23 @@ class DocumentMergeRequest(BaseModel):
         return normalized
 
 
+class ImageCleanup(BaseModel):
+    file_ids: list[str] = Field(min_length=1, max_length=100)
+    confirm: Literal[True]
+
+
+class AlbumChange(BaseModel):
+    is_hidden: bool = False
+    action: Literal["visibility", "create", "rename", "delete", "add", "remove", "cover", "favorite", "unfavorite"]
+    album_id: str = Field(default="", max_length=64)
+    name: str = Field(default="", max_length=80)
+    image_ids: list[str] = Field(default_factory=list, max_length=1000)
+
+
 class FileExportRequest(BaseModel):
     """批量导出文件请求。"""
 
+    mode: Literal["original", "portable", "images"] = "original"
     file_ids: list[str] = Field(min_length=1, max_length=100)
 
     @field_validator("file_ids")
@@ -329,6 +342,7 @@ class FileBatchDeleteRequest(BaseModel):
     """批量删除文件请求。"""
 
     file_ids: list[str] = Field(min_length=1, max_length=100)
+    attachment_ids: list[str] = Field(default_factory=list)
 
     @field_validator("file_ids")
     @classmethod

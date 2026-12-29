@@ -1,0 +1,39 @@
+worker_processes 1;
+error_log logs/error.log warn;
+pid logs/nginx.pid;
+events { worker_connections 1024; }
+http {
+    include mime.types;
+    default_type application/octet-stream;
+    server_tokens off;
+    sendfile on;
+    keepalive_timeout 65;
+    # Avoid recording query strings containing document access tokens.
+    log_format pfmt '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent $request_time';
+    access_log logs/pfmt-access.log pfmt;
+    server {
+        listen 127.0.0.1:{{PORT}};
+        server_name localhost 127.0.0.1;
+        root "{{WEB_DIST}}";
+        index index.html;
+        charset utf-8;
+        client_max_body_size 100m;
+        location ~ ^/api(?:/|$) {
+            proxy_pass http://127.0.0.1:{{BACKEND_PORT}};
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Connection "";
+            proxy_read_timeout 300s;
+        }
+        location ~ /\. { return 404; }
+        location /assets/ {
+            try_files $uri =404;
+            add_header Cache-Control "public, max-age=31536000, immutable";
+        }
+        location = /index.html { add_header Cache-Control "no-cache"; }
+        location / { try_files $uri $uri/ /index.html; }
+    }
+}

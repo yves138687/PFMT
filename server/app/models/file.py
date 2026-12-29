@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -15,6 +16,41 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.security import now_utc
+
+
+class PhotoAlbum(Base):
+    """个人相册只保存有序文件 ID。文档相册仅记录封面。"""
+
+    __tablename__ = "photo_album"
+    user_id: Mapped[str] = mapped_column(ForeignKey("user_account.user_id"), primary_key=True)
+    album_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    name: Mapped[str] = mapped_column(String(80), default="")
+    images: Mapped[list[str]] = mapped_column(JSON, default=list)
+    cover: Mapped[str | None] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = {"version_id_col": version}
+
+
+class DocumentMedia(Base):
+    """按内容摘要缓存正文中有序去重的配图和其他受保护的文件引用。"""
+
+    __tablename__ = "document_media"
+    document_id: Mapped[str] = mapped_column(ForeignKey("file_info.file_id"), primary_key=True)
+    checksum: Mapped[str] = mapped_column(String(128))
+    image_ids: Mapped[list[str]] = mapped_column(JSON)
+    reference_ids: Mapped[list[str]] = mapped_column(JSON)
+
+
+class ImageAttachment(Base):
+    """只有明确以文档配图上传的文件才允许随文档清理。"""
+
+    __tablename__ = "image_attachment"
+    image_id: Mapped[str] = mapped_column(ForeignKey("file_info.file_id"), primary_key=True)
+    managed: Mapped[bool] = mapped_column(Boolean, default=False)
+    was_linked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    inherited_from: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 
 class FilePath(Base):

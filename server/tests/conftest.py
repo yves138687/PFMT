@@ -2,13 +2,12 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.core.config import get_settings
 from app.core.database import get_engine, reset_database_state
 from app.main import create_app
 from app.services.auth_service import AuthService
 from app.services.file_key_service import FileKeyService
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 
@@ -27,12 +26,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestCli
 
     get_settings.cache_clear()
     reset_database_state()
-    AuthService._failed_login_attempts.clear()
-    AuthService._login_locks.clear()
-    AuthService._hidden_verify_failed_attempts.clear()
-    AuthService._hidden_verify_locks.clear()
-    AuthService._hidden_verify_failed_attempts.clear()
-    AuthService._hidden_verify_locks.clear()
+    reset_auth_attempts()
     app = create_app()
     with TestClient(app) as test_client:
         with Session(get_engine()) as db:
@@ -41,8 +35,14 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestCli
 
     reset_database_state()
     get_settings.cache_clear()
+    reset_auth_attempts()
+
+
+def reset_auth_attempts() -> None:
     AuthService._failed_login_attempts.clear()
     AuthService._login_locks.clear()
+    AuthService._hidden_verify_failed_attempts.clear()
+    AuthService._hidden_verify_locks.clear()
 
 
 @pytest.fixture()
