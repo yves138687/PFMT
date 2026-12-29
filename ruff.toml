@@ -1,5 +1,3 @@
-extend-exclude = [".codex-tmp-paramiko"]
-
 [lint.flake8-bugbear]
 # FastAPI resolves these parameter declarations per request.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form"]

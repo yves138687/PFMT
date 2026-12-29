@@ -222,7 +222,9 @@
 PFMT/
 ├─ docs/
 ├─ scripts/
-│  └─ db/
+│  ├─ db/
+│  ├─ dev/
+│  └─ external/
 ├─ server/
 │  ├─ app/
 │  │  ├─ api/
@@ -250,6 +252,7 @@ PFMT/
 
 - `docs` 只放文档
 - `scripts/db` 统一放 SQL
+- `scripts/external` 存放可选的外部工具。[Monster Nest 浏览器脚本](scripts/external/monster-nest/README.md)可将帖子首楼导出为 Markdown 或图文 ZIP，供 PFMT 导入。
 - `server` 放后端代码
 - `web` 放前端代码
 - `storage` 放开发环境文件本体和缓存
