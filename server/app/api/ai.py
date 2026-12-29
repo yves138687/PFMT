@@ -8,7 +8,6 @@ from app.schemas.ai import AiTaskCreateRequest, AiTaskListResponse, AiTaskRespon
 from app.schemas.file import FileDetailResponse
 from app.services.ai_service import AiService
 
-
 router = APIRouter()
 
 

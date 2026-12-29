@@ -1,15 +1,23 @@
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_client_ip, get_current_user, get_db_session
 from app.core.config import Settings, get_settings
 from app.models.user import UserAccount
-from app.schemas.setting import AiProviderVerifyRequest, AiProviderVerifyResponse, SettingItem, SettingUpdateRequest
+from app.schemas.setting import (
+    AiProviderVerifyRequest,
+    AiProviderVerifyResponse,
+    SettingItem,
+    SettingUpdateRequest,
+)
 from app.services.ai_service import AiService
-from app.services.file_key_service import FileEncryptionStatus, FileKeyRotationService, FileKeyService
+from app.services.file_key_service import (
+    FileEncryptionStatus,
+    FileKeyRotationService,
+    FileKeyService,
+)
 from app.services.setting_service import SettingService
-
 
 router = APIRouter()
 

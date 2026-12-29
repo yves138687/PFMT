@@ -8,7 +8,6 @@ from app.core.exceptions import AuthenticationError
 from app.models.user import UserAccount
 from app.services.auth_service import AuthService
 
-
 bearer_scheme = HTTPBearer(auto_error=False)
 
 

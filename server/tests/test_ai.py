@@ -1,10 +1,9 @@
-from typing import Any
-
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from typing import Any, ClassVar
 
 from app.core.database import get_engine
 from app.models.file import FileInfo
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 
 class FakeAiResponse:
@@ -19,7 +18,7 @@ class FakeAiResponse:
 
 
 class FakeAiClient:
-    calls: list[dict[str, Any]] = []
+    calls: ClassVar[list[dict[str, Any]]] = []
 
     def __init__(self, timeout: float):
         self.timeout = timeout

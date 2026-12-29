@@ -19,7 +19,6 @@ from app.repositories.file_key_repository import FileKeyRepository
 from app.repositories.setting_repository import SettingRepository
 from app.utils.crypto import normalize_key_material
 
-
 _rotation_running = False
 _rotation_lock = threading.Lock()
 

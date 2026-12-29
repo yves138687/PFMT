@@ -442,7 +442,7 @@ class StorageService:
                 if len(ciphertext) != ciphertext_len:
                     raise ValueError("加密文件分块内容不完整")
 
-                aad = f"{file_info.file_id}:{chunk_index}".encode("utf-8")
+                aad = f"{file_info.file_id}:{chunk_index}".encode()
                 plaintext = AESGCM(file_key).decrypt(nonce, ciphertext, aad)
                 slice_start = max(content_range.start - plain_start, 0)
                 slice_end = min(content_range.end - plain_start + 1, len(plaintext))

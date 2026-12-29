@@ -3,7 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 AiTaskType = Literal["summary", "qa", "polish", "translate", "continue"]
 AiTaskStatus = Literal["pending", "running", "success", "failed", "cancelled"]
 

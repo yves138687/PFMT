@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 MARKDOWN_EXTENSIONS = {".md", ".markdown"}
 MARKDOWN_MIME_TYPES = {"text/markdown", "text/x-markdown"}
 HTML_EXTENSIONS = {".html", ".htm"}

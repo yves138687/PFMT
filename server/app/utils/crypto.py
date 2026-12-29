@@ -10,7 +10,6 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-
 MAGIC = b"PFMTENC1"
 HEADER = struct.Struct(">8sBI")
 FRAME_HEADER = struct.Struct(">Q12sI")
@@ -53,7 +52,7 @@ def generate_storage_name(_settings, *, kind: str, object_id: str) -> str:
         raise ValueError("不支持的存储名称类型")
 
     prefix = "d1" if kind == "directory" else "f1"
-    digest = hashlib.sha256(f"{STORAGE_NAME_VERSION}:{kind}:{object_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{STORAGE_NAME_VERSION}:{kind}:{object_id}".encode()).digest()
     random_bytes = secrets.token_bytes(8)
     token = base64.urlsafe_b64encode(digest[:8] + random_bytes).decode("ascii").rstrip("=")
     suffix = ".pfmt" if kind == "file" else ""
@@ -70,7 +69,7 @@ def encrypt_chunk(file_key: bytes, file_id: str, chunk_index: int, plaintext: by
     """加密单个分块；每块独立 nonce 和认证标签，便于流式解密。"""
 
     nonce = os.urandom(12)
-    aad = f"{file_id}:{chunk_index}".encode("utf-8")
+    aad = f"{file_id}:{chunk_index}".encode()
     ciphertext = AESGCM(file_key).encrypt(nonce, plaintext, aad)
     return FRAME_HEADER.pack(chunk_index, nonce, len(ciphertext)) + ciphertext
 
@@ -100,6 +99,6 @@ def iter_decrypted_chunks(path: Path, file_key: bytes, file_id: str) -> Iterator
             if len(ciphertext) != ciphertext_len:
                 raise ValueError("加密文件分块内容不完整")
 
-            aad = f"{file_id}:{chunk_index}".encode("utf-8")
+            aad = f"{file_id}:{chunk_index}".encode()
             yield AESGCM(file_key).decrypt(nonce, ciphertext, aad)
             expected_index += 1
