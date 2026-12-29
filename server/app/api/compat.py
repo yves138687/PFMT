@@ -14,14 +14,17 @@ from app.core.config import Settings, get_settings
 from app.models.user import UserAccount
 from app.repositories.setting_repository import SettingRepository
 from app.schemas.auth import LoginRequest, TokenResponse, UserProfile
-from app.schemas.file import FileConflictStrategy, FileUploadResponse, MarkdownReadResponse
+from app.schemas.file import (
+    FileConflictStrategy,
+    FileUploadResponse,
+    MarkdownReadResponse,
+)
 from app.schemas.path import PathCreateRequest, PathRead
 from app.schemas.setting import SettingUpdateRequest
 from app.services.auth_service import AuthService
 from app.services.file_service import FileService
 from app.services.path_service import PathService
 from app.services.setting_service import SettingService
-
 
 router = APIRouter()
 

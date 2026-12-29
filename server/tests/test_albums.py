@@ -294,7 +294,7 @@ def test_storage_and_hidden_collections(client, auth_headers):
         return client.post(url, headers=h, json=dict(action=action, **kwargs))
 
     def clean(*ids):
-        return client.post(url + "/cleanup", headers=h, json=dict(file_ids=ids, confirm=True))
+        return client.post(url + "/cleanup", headers=h, json={"file_ids": ids, "confirm": True})
 
     path = folder(client, h)
     a = upload(client, h, "a.png", "same", path, True)

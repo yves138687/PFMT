@@ -45,6 +45,18 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [blockLinuxPseudoFileRequests(), vue()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('/node_modules/')) return
+            if (/\/element-plus\/es\/components\/(button|input|form|dialog|tooltip|select|checkbox|radio|dropdown|tag|switch|scrollbar|popper)\//.test(id)) {
+              return 'element-forms'
+            }
+          }
+        }
+      }
+    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url))

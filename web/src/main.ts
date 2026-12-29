@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
+import { installElementPlus } from './elementPlus'
 import 'element-plus/dist/index.css'
 
 import App from './App.vue'
@@ -14,6 +14,6 @@ const pinia = createPinia()
 app.use(pinia)
 bindAuthUnauthorizedHandler(router)
 app.use(router)
-app.use(ElementPlus)
+installElementPlus(app)
 
 app.mount('#app')

@@ -519,7 +519,7 @@ def test_file_tag_suggestions_match_existing_tags_and_weight_full_document(
         "/api/files/upload",
         headers=auth_headers,
         data={"path_id": "root", "encryption_enabled": "true"},
-        files={"file": ("large.md", "# 文档标题\n".encode("utf-8") + first_half + second_half, "text/markdown")},
+        files={"file": ("large.md", "# 文档标题\n".encode() + first_half + second_half, "text/markdown")},
     )
     assert upload_response.status_code == 201
 
@@ -600,7 +600,7 @@ def test_file_tag_suggestions_respect_hidden_visibility_and_file_type(
         "/api/files/upload",
         headers=auth_headers,
         data={"path_id": "root", "encryption_enabled": "true", "is_hidden": "true"},
-        files={"file": ("hidden.md", "隐藏内容 知识图谱".encode("utf-8"), "text/markdown")},
+        files={"file": ("hidden.md", "隐藏内容 知识图谱".encode(), "text/markdown")},
     )
     assert hidden_upload.status_code == 201
 
@@ -808,7 +808,7 @@ def test_single_file_export_streams_decrypted_original_content(
 ) -> None:
     """单文件导出返回原始文件名和解密后的文件本体。"""
 
-    payload = "导出正文\nplain export\n".encode("utf-8")
+    payload = "导出正文\nplain export\n".encode()
     upload_response = client.post(
         "/api/files/upload",
         headers=auth_headers,
@@ -973,7 +973,7 @@ def test_encrypted_video_stream_supports_cross_chunk_range(
     """加密视频 Range 跨越多个加密分块时仍返回正确明文片段。"""
 
     chunk_size = get_settings().upload_chunk_size
-    payload = bytes((index % 251 for index in range(chunk_size + 512)))
+    payload = bytes(index % 251 for index in range(chunk_size + 512))
     upload_response = client.post(
         "/api/files/upload",
         headers=auth_headers,
@@ -1767,7 +1767,7 @@ def test_document_merge_creates_new_markdown_by_requested_order(
         "/api/files/upload",
         headers=auth_headers,
         data={"path_id": "root", "encryption_enabled": "true"},
-        files={"file": ("b.txt", "two".encode("utf-8"), "text/plain")},
+        files={"file": ("b.txt", b"two", "text/plain")},
     )
     assert first.status_code == 201
     assert second.status_code == 201

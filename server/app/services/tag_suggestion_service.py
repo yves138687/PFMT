@@ -1,5 +1,6 @@
 import codecs
 import html
+import itertools
 import math
 import re
 from collections import Counter
@@ -199,7 +200,7 @@ class _StreamKeywordAnalyzer:
             if not heading:
                 self.position += 1
 
-        for first, second in zip(normalized_tokens, normalized_tokens[1:]):
+        for first, second in itertools.pairwise(normalized_tokens):
             phrase = f"{first}{second}"
             if not _is_valid_phrase(first, second, phrase):
                 continue
@@ -329,9 +330,7 @@ def _is_valid_keyword(token: str) -> bool:
         return False
     if re.fullmatch(r"[a-z]{1,2}", token):
         return False
-    if not re.search(r"[\w\u4e00-\u9fff]", token):
-        return False
-    return True
+    return bool(re.search(r"[\w\u4e00-\u9fff]", token))
 
 
 def _is_valid_phrase(first: str, second: str, phrase: str) -> bool:
@@ -339,9 +338,7 @@ def _is_valid_phrase(first: str, second: str, phrase: str) -> bool:
         return False
     if not (_has_cjk(first) and _has_cjk(second)):
         return False
-    if phrase in STOP_WORDS:
-        return False
-    return True
+    return phrase not in STOP_WORDS
 
 
 def _has_cjk(value: str) -> bool:
@@ -352,5 +349,5 @@ def _load_jieba_idf() -> dict[str, float]:
     try:
         tfidf = jieba.analyse.TFIDF()
         return dict(tfidf.idf_freq)
-    except Exception:
+    except Exception:  # noqa: BLE001 - 可选词库加载失败时仍需提供基础分词。
         return {}

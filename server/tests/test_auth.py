@@ -1,9 +1,8 @@
+from app.core.database import get_engine
+from app.models.audit import AuditLog
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-from app.core.database import get_engine
-from app.models.audit import AuditLog
 
 
 def test_seeded_admin_can_login_and_read_profile(client: TestClient, auth_headers: dict[str, str]) -> None:

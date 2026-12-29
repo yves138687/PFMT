@@ -1,13 +1,15 @@
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from app.core.config import get_settings
 from app.core.database import get_engine, reset_database_state
 from app.main import create_app
 from app.models.file import FileInfo, FilePath
-from app.services.storage_service import WINDOWS_MAX_COMPONENT_CHARS, WINDOWS_SAFE_MAX_PATH_CHARS
+from app.services.storage_service import (
+    WINDOWS_MAX_COMPONENT_CHARS,
+    WINDOWS_SAFE_MAX_PATH_CHARS,
+)
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 
 def test_path_tree_and_create_path(client: TestClient, auth_headers: dict[str, str]) -> None:
@@ -354,9 +356,8 @@ def test_startup_fails_when_storage_root_is_a_file(tmp_path, monkeypatch: pytest
 
     try:
         app = create_app()
-        with pytest.raises(RuntimeError):
-            with TestClient(app):
-                pass
+        with pytest.raises(RuntimeError), TestClient(app):
+            pass
     finally:
         reset_database_state()
         get_settings.cache_clear()

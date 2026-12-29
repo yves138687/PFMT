@@ -2,8 +2,8 @@
 
 import re
 from dataclasses import dataclass
-from app.utils.markdown_headings import iter_markdown_headings
 
+from app.utils.markdown_headings import iter_markdown_headings
 
 DEFAULT_PARAGRAPHS_PER_SECTION = 60
 MAX_TITLE_LENGTH = 80

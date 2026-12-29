@@ -9,7 +9,6 @@ from uuid import uuid4
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
-
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 

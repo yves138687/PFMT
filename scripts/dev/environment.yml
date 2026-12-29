@@ -16,8 +16,8 @@ dependencies:
       - python-multipart>=0.0.9,<1.0
       - python-dotenv>=1.0,<2.0
       - cryptography>=42,<47
-      - passlib[argon2]>=1.7,<2.0
-      - argon2-cffi>=23,<24
+      - argon2-cffi>=23.1,<26
+      - httpx2>=2.17,<3
       - pyjwt>=2.8,<3.0
       - httpx>=0.27,<1.0
       - pytest>=8,<9
@@ -25,4 +25,5 @@ dependencies:
       - ruff>=0.5,<1.0
       - black>=24,<27
       - rich>=13,<15
+      - jieba>=0.42.1
       - markdown-it-py>=3.0

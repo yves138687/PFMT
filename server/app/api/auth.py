@@ -1,7 +1,12 @@
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_bearer_token, get_client_ip, get_current_user, get_db_session
+from app.api.dependencies import (
+    get_bearer_token,
+    get_client_ip,
+    get_current_user,
+    get_db_session,
+)
 from app.core.config import Settings, get_settings
 from app.models.user import UserAccount
 from app.schemas.auth import (
@@ -15,7 +20,6 @@ from app.schemas.auth import (
     UserProfile,
 )
 from app.services.auth_service import AuthService
-
 
 router = APIRouter()
 

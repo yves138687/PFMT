@@ -1,11 +1,17 @@
 import logging
 from datetime import datetime, timedelta
+from typing import ClassVar
 
 import jwt
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.exceptions import AppError, AuthenticationError, PermissionDeniedError, TooManyRequestsError
+from app.core.exceptions import (
+    AppError,
+    AuthenticationError,
+    PermissionDeniedError,
+    TooManyRequestsError,
+)
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -27,10 +33,10 @@ from app.utils.ids import new_business_id
 class AuthService:
     """认证服务，负责单用户登录、JWT 签发与会话校验。"""
 
-    _failed_login_attempts: dict[str, list[datetime]] = {}
-    _login_locks: dict[str, datetime] = {}
-    _hidden_verify_failed_attempts: dict[str, list[datetime]] = {}
-    _hidden_verify_locks: dict[str, datetime] = {}
+    _failed_login_attempts: ClassVar[dict[str, list[datetime]]] = {}
+    _login_locks: ClassVar[dict[str, datetime]] = {}
+    _hidden_verify_failed_attempts: ClassVar[dict[str, list[datetime]]] = {}
+    _hidden_verify_locks: ClassVar[dict[str, datetime]] = {}
 
     def __init__(self, db: Session, settings: Settings):
         """初始化认证服务依赖的仓储、配置和审计服务。"""
@@ -149,8 +155,8 @@ class AuthService:
             raise AuthenticationError("登录态无效或已过期")
 
         self.session_repository.touch(session)
-        setattr(user, "_pfmt_session_id", session.session_id)
-        setattr(user, "_pfmt_show_hidden_enabled", bool(session.show_hidden_enabled))
+        user._pfmt_session_id = session.session_id
+        user._pfmt_show_hidden_enabled = bool(session.show_hidden_enabled)
         return user
 
     def set_hidden_content_enabled(
@@ -229,20 +235,19 @@ class AuthService:
         )
         self._ensure_hidden_verify_allowed(rate_limit_key)
 
-        if existing_hash:
-            if not verify_password(current_password or "", existing_hash):
-                self._record_hidden_verify_failed_attempt(rate_limit_key)
-                self.audit_service.record(
-                    user_id=current_user.user_id,
-                    action_type="update_hidden_verify_password",
-                    target_type="user",
-                    target_id=current_user.user_id,
-                    result="failed",
-                    detail={"reason": "invalid_current_password"},
-                    client_ip=client_ip,
-                )
-                self.db.commit()
-                raise PermissionDeniedError("当前二次验证码错误")
+        if existing_hash and not verify_password(current_password or "", existing_hash):
+            self._record_hidden_verify_failed_attempt(rate_limit_key)
+            self.audit_service.record(
+                user_id=current_user.user_id,
+                action_type="update_hidden_verify_password",
+                target_type="user",
+                target_id=current_user.user_id,
+                result="failed",
+                detail={"reason": "invalid_current_password"},
+                client_ip=client_ip,
+            )
+            self.db.commit()
+            raise PermissionDeniedError("当前二次验证码错误")
 
         normalized = (new_password or "").strip()
         if normalized and len(normalized) < self.settings.hidden_verify_password_min_length:

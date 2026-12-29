@@ -43,12 +43,7 @@ def test_numbered_markdown_headings_keep_levels_source_lines_and_original_conten
 
 
 def test_markdown_heading_compatibility_excludes_code_tags_and_escaped_hashes() -> None:
-    source = "\n".join([
-        "#标签", "#FFFFFF", "#1标题", "#1", r"\#1 转义", "正文 #1 内联", "",
-        "    #1 缩进代码", "\t#2 制表符代码", "", "````md", "#3 围栏代码",
-        "~~~", "#4 仍是代码", "```", "#5 仍是代码", "````", "",
-        "~~~", "#6 另一围栏", "~~~", "   ######12.3 标题 ###", "#######7 超出层级"
-    ])
+    source = "#标签\n#FFFFFF\n#1标题\n#1\n\\#1 转义\n正文 #1 内联\n\n    #1 缩进代码\n\t#2 制表符代码\n\n````md\n#3 围栏代码\n~~~\n#4 仍是代码\n```\n#5 仍是代码\n````\n\n~~~\n#6 另一围栏\n~~~\n   ######12.3 标题 ###\n#######7 超出层级"
     assert list(iter_markdown_headings(source)) == [(21, 6, "12.3 标题")]
 
 

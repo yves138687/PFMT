@@ -17,7 +17,6 @@ from app.services.file_service import FileService
 from app.services.setting_service import SettingService
 from app.utils.ids import new_business_id
 
-
 AI_CONTEXT_MAX_CHARS = 16000
 AI_SELECTED_MAX_CHARS = 12000
 AI_TIMEOUT_SECONDS = 60.0

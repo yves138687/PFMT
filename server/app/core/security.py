@@ -3,15 +3,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import jwt
-from passlib.context import CryptContext
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from argon2.low_level import Type
 
 from app.core.config import Settings
 
-
-password_context = CryptContext(
-    schemes=["argon2"],
-    deprecated="auto",
-    argon2__type="ID",
+# Keep the original Passlib Argon2id parameters for new passwords.
+password_context = PasswordHasher(
+    time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, salt_len=16, type=Type.ID
 )
 
 
@@ -30,7 +30,10 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, password_hash: str) -> bool:
     """校验明文密码与 Argon2id 哈希是否匹配。"""
 
-    return password_context.verify(password, password_hash)
+    try:
+        return password_context.verify(password_hash, password)
+    except VerifyMismatchError:
+        return False
 
 
 def hash_token(token: str) -> str:
